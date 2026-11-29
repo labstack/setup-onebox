@@ -3,15 +3,17 @@
 Install the [Onebox](https://onebox.run) CLI, `ob`, in a GitHub Actions job.
 
 ```yaml
-- uses: labstack/setup-onebox@3bb5a910fd3d29bba49c9c6cff0fb9d769951d35 # v2026.11.0
+- uses: labstack/setup-onebox@v2026.11.0-alpha
   with:
     version: 2026.11.4-alpha # default: latest
 - run: ob deploy --env production --yes
 ```
 
-Releases use CalVer tags (`vYYYY.M.N`), like Onebox itself. Pin the commit
-SHA with the tag as a comment, as above, so Dependabot or Renovate can update
-it; `@v2026.11.0` also works. There is no moving major tag.
+Releases use the same CalVer alpha tags as Onebox (`vYYYY.M.N-alpha`),
+published as GitHub pre-releases. There is no moving major tag. For a deploy
+workflow, pin the release's commit SHA with the tag as a comment, such as
+`labstack/setup-onebox@<sha> # v2026.11.0-alpha`, so Dependabot or Renovate
+can update it.
 
 The action downloads the release archive for the runner's OS and architecture
 from [labstack/onebox releases](https://github.com/labstack/onebox/releases),
