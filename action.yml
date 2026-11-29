@@ -1,0 +1,97 @@
+name: Set up Onebox
+description: Install the Onebox CLI (ob) from a verified GitHub release and put it on PATH.
+author: LabStack
+branding:
+  icon: box
+  color: green
+
+inputs:
+  version:
+    description: Onebox release to install, such as 2026.11.4-alpha or v2026.11.4-alpha. "latest" is the newest published release, alpha included.
+    required: false
+    default: latest
+  token:
+    description: Token used to read the release. The default job token is enough.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  version:
+    description: The installed release, without its leading v.
+    value: ${{ steps.install.outputs.version }}
+  path:
+    description: Absolute path of the installed ob binary.
+    value: ${{ steps.install.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    - id: install
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        INPUT_VERSION: ${{ inputs.version }}
+        REPO: labstack/onebox
+      run: |
+        set -euo pipefail
+
+        version="${INPUT_VERSION#v}"
+        if [ "$version" = "latest" ]; then
+          # A token with push access also sees drafts, which have no
+          # downloadable tag yet.
+          tag="$(gh api "repos/${REPO}/releases?per_page=20" --jq 'map(select(.draft | not))[0].tag_name // empty')"
+          if [ -z "$tag" ]; then
+            echo "::error::no published Onebox release found"; exit 1
+          fi
+          version="${tag#v}"
+        fi
+        case "$version" in
+          ''|*[!0-9A-Za-z.-]*) echo "::error::not a Onebox release: ${INPUT_VERSION}"; exit 1 ;;
+        esac
+
+        case "${RUNNER_OS}" in
+          Linux) os=linux; ext=tar.gz ;;
+          macOS) os=darwin; ext=tar.gz ;;
+          Windows) os=windows; ext=zip ;;
+          *) echo "::error::unsupported runner OS ${RUNNER_OS}"; exit 1 ;;
+        esac
+        case "${RUNNER_ARCH}" in
+          X64) arch=amd64 ;;
+          ARM64) arch=arm64 ;;
+          *) echo "::error::unsupported runner architecture ${RUNNER_ARCH}"; exit 1 ;;
+        esac
+
+        asset="onebox_${version}_${os}_${arch}.${ext}"
+        sums="onebox_${version}_checksums.txt"
+        dir="${RUNNER_TEMP}/onebox-${version}"
+        mkdir -p "$dir"
+        cd "$dir"
+        gh release download "v${version}" -R "$REPO" -p "$asset" -p "$sums" --clobber
+
+        # Every archive is checked against the release's checksums before
+        # anything in it runs.
+        expected="$(awk -v a="$asset" '$2 == a { print $1 }' "$sums")"
+        if [ -z "$expected" ]; then
+          echo "::error::${sums} does not list ${asset}"; exit 1
+        fi
+        if command -v sha256sum >/dev/null; then
+          actual="$(sha256sum "$asset" | awk '{ print $1 }')"
+        else
+          actual="$(shasum -a 256 "$asset" | awk '{ print $1 }')"
+        fi
+        if [ "$expected" != "$actual" ]; then
+          echo "::error::checksum mismatch for ${asset}"; exit 1
+        fi
+
+        bin="ob"
+        if [ "$ext" = zip ]; then
+          bin="ob.exe"
+          unzip -o -q "$asset" "$bin"
+        else
+          tar -xzf "$asset" "$bin"
+        fi
+        chmod 0755 "$bin"
+        echo "$dir" >> "$GITHUB_PATH"
+        "$dir/$bin" version
+        echo "version=${version}" >> "$GITHUB_OUTPUT"
+        echo "path=${dir}/${bin}" >> "$GITHUB_OUTPUT"

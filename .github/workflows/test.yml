@@ -1,0 +1,31 @@
+name: Test
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest, windows-11-arm]
+        version: [latest, 2026.11.4-alpha]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: setup
+        uses: ./
+        with:
+          version: ${{ matrix.version }}
+      - shell: bash
+        env:
+          OB_PATH: ${{ steps.setup.outputs.path }}
+          OB_VERSION: ${{ steps.setup.outputs.version }}
+        run: |
+          ob version
+          test -x "$OB_PATH"
+          test -n "$OB_VERSION"
